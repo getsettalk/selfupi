@@ -227,7 +227,13 @@ final class Db
 
         try {
             $result = $callback();
-            $pdo->commit();
+
+            // A statement inside the callback may have committed implicitly
+            // (MySQL does this for DDL), in which case there is nothing left
+            // to commit and PDO would throw.
+            if ($pdo->inTransaction()) {
+                $pdo->commit();
+            }
 
             return $result;
         } catch (\Throwable $e) {

@@ -40,7 +40,7 @@ final class Migrator
 
             $statements = $this->statements($sql);
 
-            Db::transaction(function () use ($statements, $name): void {
+            $apply = static function () use ($statements, $name): void {
                 foreach ($statements as $statement) {
                     Db::connect()->exec($statement);
                 }
@@ -49,7 +49,16 @@ final class Migrator
                     'name' => $name,
                     'applied_at' => Db::now(),
                 ]);
-            });
+            };
+
+            // SQLite can roll back DDL, so a failed migration leaves nothing
+            // behind. MySQL commits implicitly on CREATE TABLE, which would
+            // destroy the surrounding transaction, so it runs unwrapped.
+            if (Db::isSqlite()) {
+                Db::transaction($apply);
+            } else {
+                $apply();
+            }
 
             $ran[] = $name;
 

@@ -68,3 +68,12 @@ jobs:
             file_put_contents(".env",$e);'
           php bin/selfupi migrate
           php bin/selfupi doctor
+
+      - name: Run the whole suite against MySQL
+        env:
+          SELFUPI_TEST_DRIVER: mysql
+          SELFUPI_TEST_DB_HOST: 127.0.0.1
+          SELFUPI_TEST_DB_NAME: selfupi
+          SELFUPI_TEST_DB_USER: root
+          SELFUPI_TEST_DB_PASS: root
+        run: php tests/run.php

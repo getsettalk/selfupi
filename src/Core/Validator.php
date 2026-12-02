@@ -342,7 +342,8 @@ final class Validator
         }
     }
 
-    private function addError(string $field, string $rule, string $fallback): null
+    /** Always returns null; the caller reads that as "this rule failed". */
+    private function addError(string $field, string $rule, string $fallback): mixed
     {
         $this->errors[$field][] = $this->messages[$field . '.' . $rule]
             ?? $this->messages[$field]
