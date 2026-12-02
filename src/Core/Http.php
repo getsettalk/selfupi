@@ -137,6 +137,10 @@ final class Http
     /**
      * Rejects loopback, link-local and RFC1918 destinations so a merchant cannot
      * point a webhook at the host's own internal services.
+     *
+     * Shared hosts sometimes disable the DNS functions. When that happens the
+     * address check is impossible, so the hostname itself is screened instead
+     * and the gap is logged rather than silently failing every webhook.
      */
     public static function isPublicUrl(string $url): bool
     {
@@ -155,29 +159,25 @@ final class Http
         }
 
         $host = $parts['host'];
-        $addresses = [];
+
+        if (self::isPrivateHostname($host)) {
+            return false;
+        }
 
         if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
-            $addresses[] = $host;
-        } else {
-            $records = @dns_get_record($host, DNS_A | DNS_AAAA) ?: [];
+            return self::isPublicAddress($host);
+        }
 
-            foreach ($records as $record) {
-                if (isset($record['ip'])) {
-                    $addresses[] = $record['ip'];
-                }
+        $addresses = self::resolve($host);
 
-                if (isset($record['ipv6'])) {
-                    $addresses[] = $record['ipv6'];
-                }
-            }
+        if ($addresses === null) {
+            // DNS lookups are unavailable on this host. The name passed the
+            // literal screen above, so allow it and say so once.
+            Logger::warning('DNS functions unavailable; webhook host could not be resolved for checking', [
+                'host' => $host,
+            ]);
 
-            if ($addresses === []) {
-                $resolved = gethostbyname($host);
-                if ($resolved !== $host) {
-                    $addresses[] = $resolved;
-                }
-            }
+            return true;
         }
 
         if ($addresses === []) {
@@ -185,17 +185,77 @@ final class Http
         }
 
         foreach ($addresses as $address) {
-            $public = filter_var(
-                $address,
-                FILTER_VALIDATE_IP,
-                FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE
-            );
-
-            if ($public === false) {
+            if (!self::isPublicAddress($address)) {
                 return false;
             }
         }
 
         return true;
+    }
+
+    /**
+     * @return array<int, string>|null null when the host cannot do DNS at all
+     */
+    private static function resolve(string $host): ?array
+    {
+        $canLookup = function_exists('dns_get_record') || function_exists('gethostbyname');
+
+        if (!$canLookup) {
+            return null;
+        }
+
+        $addresses = [];
+
+        if (function_exists('dns_get_record')) {
+            $records = @dns_get_record($host, DNS_A | DNS_AAAA) ?: [];
+
+            foreach ($records as $record) {
+                if (isset($record['ip'])) {
+                    $addresses[] = (string) $record['ip'];
+                }
+
+                if (isset($record['ipv6'])) {
+                    $addresses[] = (string) $record['ipv6'];
+                }
+            }
+        }
+
+        if ($addresses === [] && function_exists('gethostbyname')) {
+            $resolved = @gethostbyname($host);
+
+            if (is_string($resolved) && $resolved !== $host && filter_var($resolved, FILTER_VALIDATE_IP) !== false) {
+                $addresses[] = $resolved;
+            }
+        }
+
+        return $addresses;
+    }
+
+    private static function isPublicAddress(string $address): bool
+    {
+        return filter_var(
+            $address,
+            FILTER_VALIDATE_IP,
+            FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE
+        ) !== false;
+    }
+
+    /** Catches the obvious internal names without needing a resolver. */
+    public static function isPrivateHostname(string $host): bool
+    {
+        $host = strtolower(rtrim($host, '.'));
+
+        if ($host === '' || $host === 'localhost') {
+            return true;
+        }
+
+        foreach (['.localhost', '.local', '.internal', '.lan', '.home.arpa', '.test', '.localdomain'] as $suffix) {
+            if (str_ends_with($host, $suffix)) {
+                return true;
+            }
+        }
+
+        // A bare label with no dot can only be an internal name.
+        return !str_contains($host, '.') && filter_var($host, FILTER_VALIDATE_IP) === false;
     }
 }

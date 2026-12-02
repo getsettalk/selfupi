@@ -76,7 +76,9 @@ function askSecret(string $question): string
 {
     fwrite(STDOUT, $question . ': ');
 
-    if (DIRECTORY_SEPARATOR === '/' && is_executable('/bin/stty')) {
+    // Hiding the typed characters needs stty. Where the host has disabled
+    // shell_exec, fall back to a visible prompt rather than failing.
+    if (DIRECTORY_SEPARATOR === '/' && function_exists('shell_exec') && is_executable('/bin/stty')) {
         shell_exec('stty -echo');
         $answer = trim((string) fgets(STDIN));
         shell_exec('stty echo');
@@ -313,12 +315,51 @@ switch ($command) {
             extension_loaded($extension) ? ok('ext-' . $extension) : warn('ext-' . $extension . ' missing — ' . $why);
         }
 
+        // Shared hosts often lock these down; webhooks need one of them.
+        $canSend = extension_loaded('curl') || filter_var(ini_get('allow_url_fopen'), FILTER_VALIDATE_BOOL);
+        $canSend
+            ? ok('Outbound HTTP available (webhooks can be delivered)')
+            : warn('No outbound HTTP: enable ext-curl or allow_url_fopen, or webhooks will never be sent');
+
+        $canResolve = function_exists('dns_get_record') || function_exists('gethostbyname');
+        $canResolve
+            ? ok('DNS lookups available (webhook SSRF checks are complete)')
+            : warn('DNS functions disabled — webhook hosts are screened by name only');
+
+        $disabled = array_filter(array_map('trim', explode(',', (string) ini_get('disable_functions'))));
+        $needed = array_values(array_intersect($disabled, ['curl_exec', 'curl_init', 'fsockopen', 'stream_socket_client']));
+
+        if ($needed !== []) {
+            warn('Host disables: ' . implode(', ', $needed));
+        }
+
         Config::string('app.key') !== '' ? ok('APP_KEY set') : warn('APP_KEY missing — run: php bin/selfupi install');
 
         foreach (['/storage', '/storage/logs', '/storage/db', '/storage/uploads', '/storage/cache'] as $directory) {
             is_writable($root . $directory)
                 ? ok('writable ' . $directory)
                 : warn('NOT writable ' . $directory);
+        }
+
+        foreach (\SelfUpi\Support\Security::warnings() as $warning) {
+            warn($warning);
+        }
+
+        if (in_array('--probe', $arguments, true)) {
+            out('');
+            out('Asking ' . Config::string('app.url') . ' for files that must not be served:');
+
+            foreach (\SelfUpi\Support\Security::probeExposedPaths() as $path => $reachable) {
+                if ($reachable === null) {
+                    warn('could not test ' . $path . ' (is APP_URL reachable from this machine?)');
+                } elseif ($reachable) {
+                    warn('EXPOSED: ' . $path . ' is downloadable over the web — fix this before taking payments');
+                } else {
+                    ok('not served: ' . $path);
+                }
+            }
+
+            out('');
         }
 
         try {
@@ -332,6 +373,138 @@ switch ($command) {
         } catch (Throwable $e) {
             warn('Database error: ' . $e->getMessage());
         }
+        break;
+
+    // ----------------------------------------------------------- demo:seed
+    case 'demo:seed':
+        App::boot($root);
+
+        if (Config::string('app.env') === 'production' && !in_array('--force', $arguments, true)) {
+            fail('Refusing to seed demo data on a production install. Use --force if you really mean it.');
+        }
+
+        $merchant = Db::selectOne('SELECT * FROM merchants ORDER BY id ASC LIMIT 1');
+
+        if ($merchant === null) {
+            fail('No merchant yet. Run: php bin/selfupi install');
+        }
+
+        if (empty($merchant['upi_id'])) {
+            Merchant::update((int) $merchant['id'], ['upi_id' => 'demo@okaxis']);
+            $merchant = Merchant::find((int) $merchant['id']);
+        }
+
+        $names = [
+            'Aarav Sharma', 'Priya Nair', 'Rohan Mehta', 'Sana Qureshi', 'Vikram Rao',
+            'Neha Gupta', 'Imran Shaikh', 'Divya Iyer', 'Karan Singh', 'Meera Pillai',
+            'Arjun Patel', 'Fatima Ansari', 'Siddharth Jain', 'Ananya Bose', 'Walk-in customer',
+        ];
+
+        $amounts = [4900, 9900, 14900, 19900, 24900, 29900, 34900, 49900, 74900, 99900, 124900, 149900];
+
+        $created = 0;
+        $now = time();
+
+        for ($day = 13; $day >= 0; $day--) {
+            // A believable week: busier on some days, quiet on others.
+            $count = [0, 1, 1, 2, 2, 3, 3, 4, 5][random_int(0, 8)];
+
+            for ($i = 0; $i < $count; $i++) {
+                // Trading hours on past days; on today, anything up to now.
+                $dayStart = $now - ($day * 86400);
+                $earliest = $dayStart - (int) gmdate('H', $dayStart) * 3600 + 8 * 3600;
+                $latest = $day === 0 ? $now : $earliest + 13 * 3600;
+
+                if ($latest <= $earliest) {
+                    $earliest = max($dayStart - 3600, $latest - 3600);
+                }
+
+                $at = random_int(min($earliest, $latest), max($earliest, $latest));
+
+                $amount = $amounts[array_rand($amounts)];
+                $roll = random_int(1, 100);
+                $status = $roll <= 78 ? 'paid' : ($roll <= 92 ? 'expired' : 'pending');
+
+                if ($day === 0 && $i === 0) {
+                    $status = 'pending';
+                }
+
+                $orderId = Order::generateOrderId();
+                $createdAt = gmdate('Y-m-d H:i:s', $at);
+
+                Db::insert('orders', [
+                    'order_id' => $orderId,
+                    'merchant_id' => (int) $merchant['id'],
+                    'amount_paise' => $amount,
+                    'currency' => 'INR',
+                    'customer_name' => $names[array_rand($names)],
+                    'status' => $status,
+                    'source' => random_int(0, 1) === 1 ? 'api' : 'dashboard',
+                    'link_type' => 'one_time',
+                    'verifier' => (string) $merchant['verifier'],
+                    'utr' => $status === 'paid' ? (string) random_int(100000000000, 999999999999) : null,
+                    'paid_at' => $status === 'paid' ? gmdate('Y-m-d H:i:s', $at + random_int(20, 240)) : null,
+                    'expires_at' => gmdate('Y-m-d H:i:s', $at + 300),
+                    'created_at' => $createdAt,
+                    'updated_at' => $createdAt,
+                ]);
+
+                $created++;
+            }
+        }
+
+        // Two references waiting for review, so the dashboard shows that queue.
+        for ($i = 0; $i < 2; $i++) {
+            $orderId = Order::generateOrderId();
+            $at = $now - random_int(120, 900);
+            $createdAt = gmdate('Y-m-d H:i:s', $at);
+
+            $id = Db::insert('orders', [
+                'order_id' => $orderId,
+                'merchant_id' => (int) $merchant['id'],
+                'amount_paise' => $amounts[array_rand($amounts)],
+                'currency' => 'INR',
+                'customer_name' => $names[array_rand($names)],
+                'status' => 'pending',
+                'source' => 'api',
+                'link_type' => 'one_time',
+                'verifier' => 'manual',
+                'expires_at' => gmdate('Y-m-d H:i:s', $at + 1800),
+                'created_at' => $createdAt,
+                'updated_at' => $createdAt,
+            ]);
+
+            Db::insert('payment_attempts', [
+                'order_id' => $id,
+                'merchant_id' => (int) $merchant['id'],
+                'utr' => (string) random_int(100000000000, 999999999999),
+                'status' => 'pending',
+                'created_at' => $createdAt,
+                'updated_at' => $createdAt,
+            ]);
+
+            $created++;
+        }
+
+        ok($created . ' demo orders created for ' . $merchant['business_name']);
+        out('   Open the dashboard to see them. Remove them again with: php bin/selfupi demo:clear');
+        break;
+
+    // ---------------------------------------------------------- demo:clear
+    case 'demo:clear':
+        App::boot($root);
+
+        if (!in_array('--yes', $arguments, true)) {
+            fail('This deletes every order, payment attempt and webhook delivery. Re-run with --yes.');
+        }
+
+        Db::transaction(static function (): void {
+            Db::connect()->exec('DELETE FROM webhook_deliveries');
+            Db::connect()->exec('DELETE FROM payment_attempts');
+            Db::connect()->exec('DELETE FROM orders');
+        });
+
+        ok('All orders, references and webhook deliveries removed.');
         break;
 
     // ---------------------------------------------------------------- test
@@ -351,8 +524,11 @@ switch ($command) {
         out('  key:generate     write a fresh APP_KEY');
         out('  admin:create     add another admin account');
         out('  worker [--once]  deliver webhooks, poll verifiers, expire old orders');
+        out('  demo:seed        fill the dashboard with believable sample orders');
+        out('  demo:clear --yes remove every order, reference and webhook delivery');
         out('  serve [port]     run PHP\'s built-in server (development only)');
-        out('  doctor           check PHP version, extensions, permissions, database');
+        out('  doctor [--probe] check PHP, extensions, permissions, database; --probe also');
+        out('                   asks your public URL whether private files are downloadable');
         out('  test             run the test suite');
         break;
 }

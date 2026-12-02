@@ -10,11 +10,70 @@ Plain PHP 8.1+. **Zero Composer dependencies.** SQLite or MySQL. Upload the fold
 to shared hosting and it runs.
 
 ```bash
-git clone https://github.com/YOUR-USERNAME/selfupi.git
+git clone https://github.com/getsettalk/selfupi.git
 cd selfupi
 php bin/selfupi install
 php bin/selfupi serve
 ```
+
+---
+
+## What it looks like
+
+<p align="center">
+  <img src="docs/screenshots/dashboard.webp" alt="SelfUPI merchant dashboard: collected today, all-time total, open orders, references waiting for review, a 14-day chart and recent orders" width="900">
+</p>
+
+<p align="center">
+  <sub>The merchant dashboard. Every screen also has a dark theme that follows the
+  system setting, with a toggle in the top bar.</sub>
+</p>
+
+| Dashboard, dark | The public page |
+| --- | --- |
+| <img src="docs/screenshots/dashboard-dark.webp" alt="The same dashboard in dark mode"> | <img src="docs/screenshots/landing.webp" alt="The public landing page explaining the gateway, its features and the verification drivers this server offers"> |
+
+### The buyer's side
+
+The hosted checkout is one page: the amount, a QR carrying this order's own
+reference, deep links into the usual UPI apps, and a countdown. On a phone the
+generic `upi://` button opens whichever app the buyer has.
+
+| Hosted checkout | Confirmed |
+| --- | --- |
+| <img src="docs/screenshots/checkout.webp" alt="Checkout page showing the amount, QR code, UPI app links and a field for the payment reference"> | <img src="docs/screenshots/checkout-paid.webp" alt="Checkout page after payment, showing a green tick and the paid amount"> |
+
+<p align="center">
+  <img src="docs/screenshots/checkout-dark-mobile.webp" alt="The same checkout on a phone in dark mode, with the QR still on a white card so it stays scannable" width="270">
+  <br>
+  <sub>Dark mode on a phone. The QR stays on a white card, because a dark QR does not scan.</sub>
+</p>
+
+### The merchant's side
+
+| Passbook | Order detail |
+| --- | --- |
+| <img src="docs/screenshots/passbook.webp" alt="Passbook listing orders with filters for status, search and date range, and a CSV export button"> | <img src="docs/screenshots/order.webp" alt="One order's page with its amount, reference, QR, shareable link, submitted references and webhook deliveries"> |
+
+| API keys and webhooks | Settings |
+| --- | --- |
+| <img src="docs/screenshots/api-keys.webp" alt="API key page showing the key prefix, a masked webhook secret, and copy-paste quick start code"> | <img src="docs/screenshots/settings.webp" alt="Settings page for business name, UPI ID, verification driver and webhook URL"> |
+
+### Admin and docs
+
+Every install has an admin area for the person running the server, and serves
+its own API reference at `/docs`.
+
+| Admin overview (dark) | Transactions across merchants |
+| --- | --- |
+| <img src="docs/screenshots/admin-dark.webp" alt="Admin overview with user and merchant counts, volume processed, recent activity and server state"> | <img src="docs/screenshots/admin-transactions.webp" alt="Admin transactions table across every merchant with status filters"> |
+
+<p align="center">
+  <img src="docs/screenshots/docs.webp" alt="The built-in API documentation page served at /docs" width="820">
+</p>
+
+<sub>Screenshots are from a fresh install with sample data
+(<code>php bin/selfupi demo:seed</code>). Nothing in them is a real account.</sub>
 
 ---
 
@@ -59,20 +118,33 @@ php bin/selfupi doctor
 
 ## Install
 
-### Shared hosting (cPanel and friends)
+### Shared hosting — Hostinger, cPanel and friends
 
-1. Upload the project somewhere **outside** `public_html`, e.g. `~/selfupi`.
-2. Point your domain's document root at `~/selfupi/public`.
-   If you cannot change the document root, upload everything into `public_html` —
-   the bundled `.htaccess` forwards requests into `public/` and blocks the source directories.
-3. Copy `.env.example` to `.env` and set `APP_URL`.
-4. Run the installer from the terminal (or cPanel's "Terminal" / cron one-off):
+No SSH required. It is plain PHP with no Composer step, no build step and no daemon.
 
-```bash
-php bin/selfupi install
+1. In the control panel, set the site's PHP version to **8.1 or newer**.
+2. Upload the project. If you can point the document root at `selfupi/public`, do
+   that. If you cannot — Hostinger, for one,
+   [does not allow it](https://www.hostinger.com/support/1583494-what-is-the-path-to-your-website-s-root-home-directory-and-how-to-change-it-in-hostinger/) —
+   upload the whole project into `public_html`; the bundled `.htaccess` forwards
+   requests into `public/` and denies everything else.
+3. Create a MySQL database in the control panel (or use SQLite, keeping the file
+   outside `public_html`).
+4. Open **`https://yourdomain.com/install`** in a browser. The web installer
+   checks the environment, writes `.env`, creates the tables and makes your admin
+   account, then closes itself permanently.
+5. Add a cron entry so webhook retries run:
+
+```
+* * * * * /usr/bin/php /home/USER/domains/SITE/public_html/bin/selfupi worker --once
 ```
 
-5. Make `storage/` writable (`chmod -R 775 storage`).
+6. **Confirm nothing private is served.** Open `https://yourdomain.com/.env` —
+   it must *not* download. With SSH, `php bin/selfupi doctor --probe` checks that
+   and the other sensitive paths for you.
+
+The full walkthrough, including Hostinger's hPanel screens and what does and does
+not need SSH, is in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#shared-hosting-hostinger-and-hosts-like-it).
 
 ### VPS / Docker-ish
 
@@ -182,6 +254,8 @@ Writing a driver is one interface — see [docs/VERIFIERS.md](docs/VERIFIERS.md)
 - `manual` + "auto-approve references" marks an order paid on the buyer's word alone.
   Leave auto-approve **off** unless you reconcile your bank statement separately.
 - Serve over HTTPS and set `FORCE_HTTPS=true` in production.
+- After installing, run `php bin/selfupi doctor --probe` (or just open `/.env` in a
+  browser). It confirms that `.env`, the database and the source are not downloadable.
 
 Found a vulnerability? See [SECURITY.md](SECURITY.md).
 
@@ -192,10 +266,10 @@ php bin/selfupi test          # everything
 php tests/run.php qr          # just the QR encoder
 ```
 
-133 tests, no test framework to install. They cover the QR encoder against the
+140 tests, no test framework to install. They cover the QR encoder against the
 published ISO tables, money handling, validation, signatures, display formatting,
 the full API surface, the manual payment flow, webhook delivery and retries, auth,
-and tenant isolation. CI runs them on PHP 8.1 – 8.4 against both SQLite and MySQL.
+tenant isolation, SSRF screening and the deployment self-checks. CI runs them on PHP 8.1 – 8.4 against both SQLite and MySQL.
 
 ```bash
 SELFUPI_TEST_DRIVER=mysql SELFUPI_TEST_DB_USER=root php tests/run.php

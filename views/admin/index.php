@@ -9,6 +9,12 @@ use SelfUpi\Support\Money; ?>
     <div class="stat"><div class="stat-top"><?= Icon::svg('rupee', 15) ?><span class="stat-label">Volume processed</span></div><div class="stat-value"><?= View::e(Money::format((int) $volumePaise)) ?></div></div>
 </div>
 
+<?php foreach (SelfUpi\Support\Security::warnings() as $warning) : ?>
+    <div class="alert alert-warning">
+        <?= Icon::svg('alert', 18) ?><span><?= View::e($warning) ?></span>
+    </div>
+<?php endforeach; ?>
+
 <?php if ($failedWebhooks > 0) : ?>
     <div class="alert alert-warning">
         <?= Icon::svg('alert', 18) ?><span><?= (int) $failedWebhooks ?> webhook deliveries have exhausted their retries.
@@ -16,7 +22,7 @@ use SelfUpi\Support\Money; ?>
     </div>
 <?php endif; ?>
 
-<div class="grid grid-2">
+<div class="grid grid-2 grid-top">
     <div class="card">
         <div class="card-head"><div><?= Icon::svg('history', 17) ?><h2>Recent activity</h2></div><a class="btn btn-ghost btn-sm" href="/admin/audit">Full log <?= Icon::svg('chevron-right', 15) ?></a></div>
         <div class="table-wrap">

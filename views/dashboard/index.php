@@ -96,7 +96,7 @@ foreach ($series as $point) {
     </div>
 <?php endif; ?>
 
-<div class="grid grid-2">
+<div class="grid grid-2 grid-top">
     <div class="card">
         <div class="card-head"><div><?= Icon::svg('dashboard', 17) ?><h2>Last 14 days</h2></div></div>
         <div class="card-body">

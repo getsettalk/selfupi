@@ -232,3 +232,130 @@ Suite::test('the interface carries no emoji', function (): void {
 
     Assert::same([], $offenders, 'emoji found in: ' . implode(', ', $offenders));
 });
+
+Suite::group('Outbound URL screening');
+
+Suite::test('obvious internal hostnames are refused without a resolver', function (): void {
+    foreach ([
+        'localhost', 'LOCALHOST', 'router', 'db', 'intranet',
+        'api.local', 'service.internal', 'box.lan', 'foo.localhost',
+        'merchant.test', 'thing.home.arpa',
+    ] as $host) {
+        Assert::true(SelfUpi\Core\Http::isPrivateHostname($host), $host . ' is internal');
+    }
+
+    foreach (['example.com', 'pay.merchant.co.in', 'a.b.example.org', '203.0.113.9'] as $host) {
+        Assert::false(SelfUpi\Core\Http::isPrivateHostname($host), $host . ' is not internal');
+    }
+});
+
+Suite::test('private and loopback webhook targets are blocked', function (): void {
+    test_boot();
+
+    foreach ([
+        'http://127.0.0.1/hook',
+        'https://10.0.0.5/hook',
+        'https://192.168.1.10/hook',
+        'https://169.254.169.254/latest/meta-data',
+        'https://[::1]/hook',
+        'https://localhost/hook',
+        'ftp://example.com/hook',
+        'file:///etc/passwd',
+        'not a url at all',
+    ] as $url) {
+        Assert::false(SelfUpi\Core\Http::isPublicUrl($url), $url . ' must be blocked');
+    }
+});
+
+Suite::test('the development flag opens private targets deliberately', function (): void {
+    test_boot();
+
+    $config = require dirname(__DIR__, 2) . '/config/config.php';
+    $config['app']['key'] = 'base64:' . base64_encode(str_repeat("\x11", 32));
+    $config['app']['allow_private_webhooks'] = true;
+    $config['db']['driver'] = 'sqlite';
+    $config['db']['sqlite_path'] = SELFUPI_TEST_DB;
+    SelfUpi\Core\Config::set($config);
+
+    Assert::true(SelfUpi\Core\Http::isPublicUrl('http://127.0.0.1:8899/hook'), 'allowed in development');
+
+    test_boot();
+    Assert::false(SelfUpi\Core\Http::isPublicUrl('http://127.0.0.1:8899/hook'), 'blocked again by default');
+});
+
+Suite::group('Deployment self-checks');
+
+Suite::test('the document root mode is reported honestly', function (): void {
+    test_boot();
+
+    $root = SelfUpi\Core\App::root();
+
+    $_SERVER['DOCUMENT_ROOT'] = $root . '/public';
+    Assert::same(SelfUpi\Support\Security::ROOT_IS_PUBLIC, SelfUpi\Support\Security::documentRootMode());
+
+    $_SERVER['DOCUMENT_ROOT'] = $root;
+    Assert::same(SelfUpi\Support\Security::ROOT_IS_PROJECT, SelfUpi\Support\Security::documentRootMode());
+
+    $_SERVER['DOCUMENT_ROOT'] = '/var/www/somewhere-else';
+    Assert::same(SelfUpi\Support\Security::ROOT_UNKNOWN, SelfUpi\Support\Security::documentRootMode());
+
+    unset($_SERVER['DOCUMENT_ROOT']);
+    Assert::same(SelfUpi\Support\Security::ROOT_UNKNOWN, SelfUpi\Support\Security::documentRootMode());
+});
+
+Suite::test('serving the project root raises a warning', function (): void {
+    test_boot();
+
+    $_SERVER['DOCUMENT_ROOT'] = SelfUpi\Core\App::root();
+    $warnings = implode(' | ', SelfUpi\Support\Security::warnings());
+
+    Assert::contains('not public/', $warnings, 'the exposed-root case is called out');
+
+    $_SERVER['DOCUMENT_ROOT'] = SelfUpi\Core\App::root() . '/public';
+    $clean = implode(' | ', SelfUpi\Support\Security::warnings());
+
+    Assert::notContains('not public/', $clean, 'a correct document root is quiet');
+    unset($_SERVER['DOCUMENT_ROOT']);
+});
+
+Suite::test('development flags are flagged, not hidden', function (): void {
+    test_boot();
+
+    $config = require dirname(__DIR__, 2) . '/config/config.php';
+    $config['app']['key'] = 'base64:' . base64_encode(str_repeat("\x11", 32));
+    $config['app']['url'] = 'https://pay.example.com';
+    $config['app']['debug'] = true;
+    $config['app']['force_https'] = false;
+    $config['app']['allow_private_webhooks'] = true;
+    $config['db']['driver'] = 'sqlite';
+    $config['db']['sqlite_path'] = SELFUPI_TEST_DB;
+    SelfUpi\Core\Config::set($config);
+
+    $warnings = implode(' | ', SelfUpi\Support\Security::warnings());
+
+    Assert::contains('APP_DEBUG', $warnings);
+    Assert::contains('ALLOW_PRIVATE_WEBHOOKS', $warnings);
+    Assert::contains('FORCE_HTTPS', $warnings);
+
+    test_boot();
+});
+
+Suite::test('every shipped .htaccess denies what it should', function (): void {
+    $root = dirname(__DIR__, 2);
+
+    foreach (['src', 'views', 'config', 'database', 'tests', 'bin', 'storage'] as $directory) {
+        $file = $root . '/' . $directory . '/.htaccess';
+
+        Assert::true(is_file($file), $directory . '/.htaccess exists');
+        Assert::contains('Require all denied', (string) file_get_contents($file), $directory . ' denies access');
+    }
+
+    $rootRules = (string) file_get_contents($root . '/.htaccess');
+
+    foreach (['src', 'storage', 'config', 'database', 'bin', 'examples', 'tests'] as $directory) {
+        Assert::contains($directory, $rootRules, 'root .htaccess mentions ' . $directory);
+    }
+
+    Assert::contains('public/$1', $rootRules, 'root .htaccess forwards into public/');
+    Assert::contains('\.env', $rootRules, 'root .htaccess denies .env');
+});

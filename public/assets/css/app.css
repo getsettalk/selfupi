@@ -198,6 +198,9 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 28px 0; }
 .grow { flex: 1 1 auto; min-width: 0; }
 
 .grid { display: grid; gap: 16px; }
+/* Cards in the same row size to their own content instead of stretching to
+   match the tallest one, which otherwise leaves large empty panels. */
+.grid-top { align-items: start; }
 .grid-2 { grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); }
 .grid-3 { grid-template-columns: repeat(auto-fit, minmax(235px, 1fr)); }
 .grid-4 { grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); }

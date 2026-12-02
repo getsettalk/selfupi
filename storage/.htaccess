@@ -1,1 +1,8 @@
+# Nothing in storage/ is ever served: the SQLite database, logs, uploaded
+# logos and session files all live here.
 Require all denied
+
+<IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+</IfModule>

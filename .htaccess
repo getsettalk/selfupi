@@ -1,14 +1,34 @@
-# Belt and braces: if the document root was pointed at the project root instead
-# of public/, send everything into public/ and keep source files private.
+# SelfUPI — rules for when the project root IS the document root.
+#
+# Some shared hosts (Hostinger among them) will not let you point a domain at a
+# subfolder: the document root is always public_html. In that case you upload
+# this whole project into public_html, and these rules do two jobs:
+#
+#   1. forward every request into public/, the real front controller
+#   2. refuse direct access to everything that must never be served
+#
+# If you CAN set the document root, point it at public/ instead and this file
+# is never consulted.
+
 <IfModule mod_rewrite.c>
     RewriteEngine On
-    RewriteRule ^(src|views|config|database|storage|tests|bin|docs)(/.*)?$ - [F,L]
+
+    # Never serve application code, data, or repository metadata.
+    RewriteRule ^(src|views|config|database|storage|tests|bin|docs|examples|node_modules)(/.*)?$ - [F,L]
+    RewriteRule ^\.(git|github|claude|idea|vscode)(/.*)?$ - [F,L]
+
+    # Everything else goes through the front controller in public/.
     RewriteCond %{REQUEST_URI} !^/public/
     RewriteRule ^(.*)$ public/$1 [L]
 </IfModule>
 
-<FilesMatch "^(\.env|\.env\..*|composer\.(json|lock))$">
+# Belt and braces: these stay denied even if mod_rewrite is unavailable.
+<FilesMatch "^(\.env|\.env\..*|\.git.*|composer\.(json|lock)|package(-lock)?\.json|.*\.(sqlite|sqlite3|db|log|md|sql|yml|yaml|lock))$">
     Require all denied
 </FilesMatch>
+
+<Files "selfupi">
+    Require all denied
+</Files>
 
 Options -Indexes
