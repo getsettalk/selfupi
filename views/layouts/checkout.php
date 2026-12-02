@@ -13,7 +13,7 @@ use SelfUpi\Core\View;
     <title><?= View::e($title ?? 'Pay') ?></title>
     <meta name="robots" content="noindex, nofollow">
     <meta name="color-scheme" content="light dark">
-    <link rel="stylesheet" href="/assets/css/app.css?v=1">
+    <link rel="stylesheet" href="/assets/css/app.css?v=2">
     <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
 </head>
 <body class="checkout-body <?= !empty($embedded) ? 'is-embedded' : '' ?>">

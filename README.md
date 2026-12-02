@@ -40,8 +40,9 @@ responsible for complying with the rules that apply to your business.
 | **Signed webhooks** | HMAC-SHA256 with the timestamp inside the signed payload. Six retries with exponential backoff, full delivery log, one-click retry. |
 | **Pluggable verification** | `manual` (buyer submits UTR, you approve) and `paytm` (automatic) ship in the box. Writing your own is one interface. |
 | **REST API** | Create orders, read status, list orders, check your key. Idempotency keys supported. |
-| **Merchant dashboard** | Passbook with filters and CSV export, payment links, API keys, webhook log, settings. |
+| **Merchant dashboard** | Passbook with filters and CSV export, payment links, API keys, webhook log, settings. Light and dark, usable on a phone. |
 | **Admin panel** | Merchants, transactions, webhook deliveries, audit log, server settings. |
+| **No emoji, no icon font** | The interface uses inline SVG that inherits the current colour and scales with the text, so it renders the same on every platform. A test fails the build if an emoji creeps in. |
 | **Security by default** | CSRF on every form, Argon2id passwords, hashed API keys, encrypted provider secrets, DB-backed rate limits, SSRF guard on outbound webhooks. |
 
 ## Requirements
@@ -191,9 +192,14 @@ php bin/selfupi test          # everything
 php tests/run.php qr          # just the QR encoder
 ```
 
-124 tests, no test framework to install. They cover the QR encoder against the
-published ISO tables, money handling, validation, signatures, the full API surface,
-the manual payment flow, webhook delivery and retries, auth, and tenant isolation.
+133 tests, no test framework to install. They cover the QR encoder against the
+published ISO tables, money handling, validation, signatures, display formatting,
+the full API surface, the manual payment flow, webhook delivery and retries, auth,
+and tenant isolation. CI runs them on PHP 8.1 – 8.4 against both SQLite and MySQL.
+
+```bash
+SELFUPI_TEST_DRIVER=mysql SELFUPI_TEST_DB_USER=root php tests/run.php
+```
 
 ## Project layout
 

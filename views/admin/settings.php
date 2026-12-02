@@ -1,4 +1,4 @@
-<?php use SelfUpi\Core\Csrf; use SelfUpi\Core\View; ?>
+<?php use SelfUpi\Core\Csrf; use SelfUpi\Core\View; use SelfUpi\Support\Icon; ?>
 <div class="page-head"><h1>Server settings</h1><p class="muted">These apply to the whole install.</p></div>
 
 <form method="post" action="/admin/settings" style="max-width:620px">
@@ -21,7 +21,7 @@
             </div>
         </div>
         <div class="card-foot right">
-            <button class="btn" type="submit">Save</button>
+            <button class="btn" type="submit"><?= Icon::svg('check', 16) ?> Save</button>
         </div>
     </div>
 </form>

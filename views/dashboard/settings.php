@@ -2,6 +2,7 @@
 
 use SelfUpi\Core\Csrf;
 use SelfUpi\Core\View;
+use SelfUpi\Support\Icon;
 
 /** @var array<string, mixed> $merchant */
 /** @var array<string, \SelfUpi\Verifiers\VerifierInterface> $verifiers */
@@ -18,7 +19,7 @@ $value = static fn (string $key, mixed $fallback = '') => View::e($old[$key] ?? 
     <?= Csrf::field() ?>
 
     <div class="card" style="margin-bottom:18px">
-        <div class="card-head"><h2>Business</h2></div>
+        <div class="card-head"><div><?= Icon::svg('bank', 17) ?><h2>Business</h2></div></div>
         <div class="card-body">
             <div class="field <?= isset($errors['business_name']) ? 'has-error' : '' ?>">
                 <label for="business_name">Business name</label>
@@ -47,13 +48,13 @@ $value = static fn (string $key, mixed $fallback = '') => View::e($old[$key] ?? 
     </div>
 
     <div class="card" style="margin-bottom:18px">
-        <div class="card-head"><h2>Where the money goes</h2></div>
+        <div class="card-head"><div><?= Icon::svg('wallet', 17) ?><h2>Where the money goes</h2></div></div>
         <div class="card-body">
             <div class="field <?= isset($errors['upi_id']) ? 'has-error' : '' ?>">
                 <label for="upi_id">Your UPI ID</label>
                 <input type="text" id="upi_id" name="upi_id" required placeholder="yourname@okaxis"
                        value="<?= $value('upi_id') ?>" aria-describedby="upi-hint">
-                <p class="hint" id="upi-hint">Every QR is generated for this VPA. Money moves buyer → you, directly.</p>
+                <p class="hint" id="upi-hint">Every QR is generated for this VPA. Money moves from the buyer straight to you.</p>
                 <?php if (isset($errors['upi_id'])) : ?><p class="error-text"><?= View::e($errors['upi_id']) ?></p><?php endif; ?>
             </div>
 
@@ -90,7 +91,7 @@ $value = static fn (string $key, mixed $fallback = '') => View::e($old[$key] ?? 
     </div>
 
     <div class="card" style="margin-bottom:18px" data-verifier-panel="paytm" <?= ($merchant['verifier'] ?? '') === 'paytm' ? '' : 'hidden' ?>>
-        <div class="card-head"><h2>Paytm for Business</h2></div>
+        <div class="card-head"><div><?= Icon::svg('puzzle', 17) ?><h2>Paytm for Business</h2></div></div>
         <div class="card-body">
             <div class="field">
                 <label for="paytm_mid">Paytm MID</label>
@@ -111,7 +112,7 @@ $value = static fn (string $key, mixed $fallback = '') => View::e($old[$key] ?? 
     </div>
 
     <div class="card" style="margin-bottom:18px">
-        <div class="card-head"><h2>Orders &amp; webhooks</h2></div>
+        <div class="card-head"><div><?= Icon::svg('webhook', 17) ?><h2>Orders &amp; webhooks</h2></div></div>
         <div class="card-body">
             <div class="field <?= isset($errors['webhook_url']) ? 'has-error' : '' ?>">
                 <label for="webhook_url">Default webhook URL <span class="subtle">(optional)</span></label>

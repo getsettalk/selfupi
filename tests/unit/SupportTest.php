@@ -164,3 +164,71 @@ Suite::test('masking hides everything but the prefix', function (): void {
     Assert::true(str_starts_with($masked, 'supi_live_'));
     Assert::notContains('abcdefgh', $masked);
 });
+
+Suite::group('Display formatting');
+
+Suite::test('timestamps render in the configured timezone, not UTC', function (): void {
+    test_boot();
+
+    SelfUpi\Support\Fmt::flush();
+
+    // 04:02 UTC is 09:32 in Asia/Kolkata (+05:30), the default for this app.
+    Assert::same('02 Dec 2026, 9:32 am', SelfUpi\Support\Fmt::moment('2026-12-02 04:02:37'));
+    Assert::same('02 Dec 2026', SelfUpi\Support\Fmt::day('2026-12-02 04:02:37'));
+    Assert::contains('UTC+05:30', SelfUpi\Support\Fmt::zoneLabel());
+});
+
+Suite::test('missing or unparseable timestamps fall back instead of crashing', function (): void {
+    foreach ([null, '', '   ', 'not a date', 0, []] as $bad) {
+        Assert::same('—', SelfUpi\Support\Fmt::moment($bad), 'moment(' . json_encode($bad) . ')');
+        Assert::same('—', SelfUpi\Support\Fmt::short($bad));
+        Assert::same('never', SelfUpi\Support\Fmt::relative($bad, 'never'));
+    }
+});
+
+Suite::test('relative times read naturally in both directions', function (): void {
+    Assert::same('moments ago', SelfUpi\Support\Fmt::relative(gmdate('Y-m-d H:i:s', time() - 30)));
+    Assert::same('5 minutes ago', SelfUpi\Support\Fmt::relative(gmdate('Y-m-d H:i:s', time() - 310)));
+    Assert::same('1 hour ago', SelfUpi\Support\Fmt::relative(gmdate('Y-m-d H:i:s', time() - 3700)));
+    Assert::same('2 days ago', SelfUpi\Support\Fmt::relative(gmdate('Y-m-d H:i:s', time() - 2 * 86400)));
+    Assert::same('in 4 minutes', SelfUpi\Support\Fmt::relative(gmdate('Y-m-d H:i:s', time() + 280)));
+});
+
+Suite::group('Icons');
+
+Suite::test('every icon renders inheritable, accessible SVG', function (): void {
+    foreach (SelfUpi\Support\Icon::names() as $name) {
+        $svg = SelfUpi\Support\Icon::svg($name);
+
+        Assert::contains('<svg', $svg, $name);
+        Assert::contains('stroke="currentColor"', $svg, $name . ' inherits colour');
+        Assert::contains('aria-hidden="true"', $svg, $name . ' is decorative');
+        Assert::contains('viewBox="0 0 24 24"', $svg, $name . ' uses the shared grid');
+        Assert::notContains('<script', $svg, $name);
+    }
+});
+
+Suite::test('an unknown icon degrades instead of breaking the page', function (): void {
+    Assert::contains('<svg', SelfUpi\Support\Icon::svg('no-such-icon'));
+    Assert::false(SelfUpi\Support\Icon::exists('no-such-icon'));
+    Assert::true(SelfUpi\Support\Icon::exists('check'));
+});
+
+Suite::test('the interface carries no emoji', function (): void {
+    $pattern = '/[\x{1F000}-\x{1FAFF}\x{2600}-\x{27BF}\x{FE0F}]/u';
+    $offenders = [];
+
+    $files = array_merge(
+        glob(dirname(__DIR__, 2) . '/views/*/*.php') ?: [],
+        glob(dirname(__DIR__, 2) . '/public/assets/js/*.js') ?: [],
+        [dirname(__DIR__, 2) . '/public/checkout.js']
+    );
+
+    foreach ($files as $file) {
+        if (preg_match($pattern, (string) file_get_contents($file)) === 1) {
+            $offenders[] = basename($file);
+        }
+    }
+
+    Assert::same([], $offenders, 'emoji found in: ' . implode(', ', $offenders));
+});

@@ -10,17 +10,14 @@ use SelfUpi\Core\View;
 <head><?php include __DIR__ . '/../partials/head.php'; ?></head>
 <body>
 <div class="auth-wrap">
-    <div class="auth-card stack">
+    <div class="auth-card">
         <div class="auth-head">
-            <a class="brand" href="/">
-                <span class="brand-mark" aria-hidden="true">SU</span>
-                <?= View::e($appName) ?>
-            </a>
+            <?php include __DIR__ . '/../partials/brand.php'; ?>
         </div>
 
         <?php include __DIR__ . '/../partials/flash.php'; ?>
 
-        <?= $slot ?>
+        <div style="margin-top:14px"><?= $slot ?></div>
     </div>
 </div>
 </body>

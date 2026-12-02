@@ -1,4 +1,4 @@
-<?php use SelfUpi\Core\View; /** @var int $status */ /** @var string $message */ ?>
+<?php use SelfUpi\Core\View; use SelfUpi\Support\Icon; /** @var int $status */ /** @var string $message */ ?>
 <section class="hero">
     <span class="eyebrow">Error <?= (int) $status ?></span>
     <h1><?= View::e(match ((int) $status) {
@@ -11,7 +11,7 @@
     }) ?></h1>
     <p class="lead"><?= View::e($message) ?></p>
     <div class="row" style="justify-content:center">
-        <a class="btn" href="/">Go home</a>
+        <a class="btn" href="/"><?= Icon::svg('arrow-right', 16) ?> Go home</a>
         <a class="btn btn-secondary" href="/docs">API docs</a>
     </div>
 </section>

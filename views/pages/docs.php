@@ -1,6 +1,7 @@
 <?php
 
 use SelfUpi\Core\View;
+use SelfUpi\Support\Icon;
 
 /** @var string $base */
 /** @var string $apiBase */
@@ -23,6 +24,7 @@ use SelfUpi\Core\View;
             <li>You fulfil the order once, after the signed webhook <em>or</em> a server-side status check.</li>
         </ol>
         <div class="alert alert-warning" style="margin-top:14px">
+            <?= Icon::svg('alert', 18) ?>
             <span>Never trust the browser callback alone. Fulfil only after your server has seen
             <code>status: "paid"</code> or verified the webhook signature.</span>
         </div>
@@ -103,7 +105,7 @@ use SelfUpi\Core\View;
 </div>
 
 <div class="card" style="margin-bottom:20px">
-    <div class="card-head"><h2>Webhooks</h2></div>
+    <div class="card-head"><div><?= Icon::svg('webhook', 17) ?><h2>Webhooks</h2></div></div>
     <div class="card-body">
         <p class="muted">
             Fired once when an order becomes paid. Delivery is retried six times with backoff
@@ -180,7 +182,7 @@ echo 'ok';</code></pre>
 </div>
 
 <div class="card" style="margin-bottom:20px">
-    <div class="card-head"><h2>Popup checkout</h2></div>
+    <div class="card-head"><div><?= Icon::svg('window', 17) ?><h2>Popup checkout</h2></div></div>
     <div class="card-body">
         <pre><code>&lt;script src="<?= View::e($base) ?>/checkout.js"&gt;&lt;/script&gt;
 
@@ -206,7 +208,7 @@ echo 'ok';</code></pre>
 </div>
 
 <div class="card" style="margin-bottom:40px">
-    <div class="card-head"><h2>Errors</h2></div>
+    <div class="card-head"><div><?= Icon::svg('alert', 17) ?><h2>Errors</h2></div></div>
     <div class="table-wrap">
         <table>
             <thead><tr><th>HTTP</th><th>error</th><th>Meaning</th></tr></thead>

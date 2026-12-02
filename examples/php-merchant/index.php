@@ -123,8 +123,8 @@ if (($_GET['action'] ?? '') === 'confirm') {
           statusEl.textContent = 'Confirming with our server…';
           const confirmed = await (await fetch('?action=confirm')).json();
           statusEl.textContent = confirmed.status === 'paid'
-            ? '✅ Payment confirmed. Your order is on the way!'
-            : '⏳ Payment reported but not confirmed yet.';
+            ? 'Payment confirmed. Your order is on the way.'
+            : 'Payment reported but not confirmed yet.';
           payButton.disabled = false;
         },
         onFailure: (result) => {

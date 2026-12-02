@@ -1,16 +1,16 @@
-<?php use SelfUpi\Core\Csrf; use SelfUpi\Core\View; ?>
+<?php use SelfUpi\Core\Csrf; use SelfUpi\Core\View; use SelfUpi\Support\Icon; ?>
 <div class="page-head row-between">
     <div><h1>Merchants</h1><p class="muted"><?= (int) $total ?> account<?= $total === 1 ? '' : 's' ?></p></div>
     <form method="get" action="/admin/merchants" class="row">
         <input type="search" name="q" placeholder="Email, name or business" value="<?= View::e($search) ?>">
-        <button class="btn btn-secondary" type="submit">Search</button>
+        <button class="btn btn-secondary" type="submit"><?= Icon::svg('search', 16) ?> Search</button>
     </form>
 </div>
 
 <div class="card">
     <div class="table-wrap">
         <?php if ($rows === []) : ?>
-            <p class="table-empty">No accounts match.</p>
+            <div class="table-empty"><?= Icon::svg('users', 28) ?><p>No accounts match</p></div>
         <?php else : ?>
             <table>
                 <thead><tr><th>Business</th><th>User</th><th>UPI ID</th><th>Role</th><th>Status</th><th class="right">Action</th></tr></thead>
@@ -52,4 +52,4 @@
         <?php if ($page < $pages) : ?><a href="/admin/merchants?page=<?= $page + 1 ?>&q=<?= urlencode($search) ?>">Next</a><?php endif; ?>
     </nav>
 <?php endif; ?>
-<script src="/assets/js/app.js?v=1"></script>
+<script src="/assets/js/app.js?v=2"></script>

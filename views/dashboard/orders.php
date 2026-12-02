@@ -1,6 +1,8 @@
 <?php
 
 use SelfUpi\Core\View;
+use SelfUpi\Support\Icon;
+use SelfUpi\Support\Fmt;
 use SelfUpi\Support\Money;
 
 /** @var array<int, array<string, mixed>> $orders */
@@ -22,11 +24,11 @@ $queryWithout = static function (array $filters, int $page): string {
 <div class="page-head row-between">
     <div>
         <h1>Passbook</h1>
-        <p class="muted"><?= (int) $total ?> order<?= $total === 1 ? '' : 's' ?></p>
+        <p class="muted"><?= (int) $total ?> order<?= $total === 1 ? '' : 's' ?> <span class="subtle">&middot; times in <?= View::e(Fmt::zoneLabel()) ?></span></p>
     </div>
     <div class="row">
-        <a class="btn btn-secondary btn-sm" href="/orders/export<?= View::e($queryWithout($filters, 1)) ?>">Export CSV</a>
-        <a class="btn btn-sm" href="/create-link">New payment link</a>
+        <a class="btn btn-secondary btn-sm" href="/orders/export<?= View::e($queryWithout($filters, 1)) ?>"><?= Icon::svg('download', 16) ?> Export CSV</a>
+        <a class="btn btn-sm" href="/create-link"><?= Icon::svg('plus-circle', 16) ?> New payment link</a>
     </div>
 </div>
 
@@ -49,7 +51,7 @@ $queryWithout = static function (array $filters, int $page): string {
             </div>
             <div><label class="sr-only" for="from">From</label><input type="date" id="from" name="from" value="<?= View::e($filters['from']) ?>"></div>
             <div><label class="sr-only" for="to">To</label><input type="date" id="to" name="to" value="<?= View::e($filters['to']) ?>"></div>
-            <button class="btn btn-secondary" type="submit">Filter</button>
+            <button class="btn btn-secondary" type="submit"><?= Icon::svg('search', 16) ?> Filter</button>
             <a class="btn btn-ghost" href="/orders">Clear</a>
         </form>
     </div>
@@ -58,7 +60,7 @@ $queryWithout = static function (array $filters, int $page): string {
 <div class="card">
     <div class="table-wrap">
         <?php if ($orders === []) : ?>
-            <p class="table-empty">Nothing matches this filter.</p>
+            <div class="table-empty"><?= Icon::svg('search', 30) ?><p>Nothing matches this filter</p><span class="subtle">Try clearing the search or date range.</span></div>
         <?php else : ?>
             <table>
                 <thead>
@@ -72,7 +74,7 @@ $queryWithout = static function (array $filters, int $page): string {
                         <td class="nowrap"><?= View::e(Money::format((int) $order['amount_paise'])) ?></td>
                         <td><span class="badge badge-<?= View::e($order['status']) ?>"><?= View::e($order['status']) ?></span></td>
                         <td class="mono subtle"><?= View::e($order['utr'] ?: '—') ?></td>
-                        <td class="subtle nowrap"><?= View::e($order['created_at']) ?></td>
+                        <td class="subtle nowrap"><?= View::e(Fmt::short($order['created_at'])) ?></td>
                     </tr>
                 <?php endforeach; ?>
                 </tbody>
@@ -83,8 +85,8 @@ $queryWithout = static function (array $filters, int $page): string {
 
 <?php if ($pages > 1) : ?>
     <nav class="pagination" aria-label="Pages">
-        <?php if ($page > 1) : ?><a href="/orders<?= View::e($queryWithout($filters, $page - 1)) ?>">Previous</a><?php endif; ?>
+        <?php if ($page > 1) : ?><a href="/orders<?= View::e($queryWithout($filters, $page - 1)) ?>"><?= Icon::svg('chevron-left', 14) ?> Previous</a><?php endif; ?>
         <span class="is-current">Page <?= (int) $page ?> of <?= (int) $pages ?></span>
-        <?php if ($page < $pages) : ?><a href="/orders<?= View::e($queryWithout($filters, $page + 1)) ?>">Next</a><?php endif; ?>
+        <?php if ($page < $pages) : ?><a href="/orders<?= View::e($queryWithout($filters, $page + 1)) ?>">Next <?= Icon::svg('chevron-right', 14) ?></a><?php endif; ?>
     </nav>
 <?php endif; ?>

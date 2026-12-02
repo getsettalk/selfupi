@@ -1,4 +1,4 @@
-<?php use SelfUpi\Core\Csrf; use SelfUpi\Core\View; /** @var array $checks */ /** @var bool $canProceed */ ?>
+<?php use SelfUpi\Core\Csrf; use SelfUpi\Core\View; use SelfUpi\Support\Icon; /** @var array $checks */ /** @var bool $canProceed */ ?>
 <div class="card">
     <div class="card-body">
         <h1 style="font-size:1.4rem">Install SelfUPI</h1>
@@ -10,7 +10,7 @@
                 <tbody>
                 <?php foreach ($checks['items'] as $item) : ?>
                     <tr>
-                        <td style="width:28px"><span class="badge badge-<?= $item['ok'] ? 'paid' : 'failed' ?>"><?= $item['ok'] ? '✓' : '×' ?></span></td>
+                        <td style="width:26px;color:<?= $item['ok'] ? 'var(--ok)' : 'var(--bad)' ?>"><?= Icon::svg($item['ok'] ? 'check-circle' : 'x-circle', 17) ?></td>
                         <td><?= View::e($item['label']) ?></td>
                         <td class="subtle right"><?= View::e($item['detail']) ?></td>
                     </tr>
@@ -21,6 +21,7 @@
 
         <?php if (!$canProceed) : ?>
             <div class="alert alert-error" style="margin-top:16px">
+                <?= Icon::svg('alert', 18) ?>
                 <div>
                     <strong>Fix these first, then reload:</strong>
                     <ul style="margin:6px 0 0;padding-left:18px">

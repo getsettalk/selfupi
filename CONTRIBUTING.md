@@ -12,6 +12,10 @@ uploading a folder.
 4. **Nothing marks an order paid except `OrderService::markPaid()`.**
 5. **All SQL goes through `Db` with bound parameters.** No string interpolation.
 6. **All output goes through `View::e()`.**
+7. **No emoji and no icon fonts in the interface.** Add an inline SVG to
+   `Support\Icon` instead; a test enforces this.
+8. **No raw timestamps in the interface.** Everything stored is UTC; print it
+   through `Support\Fmt` so it reads in the viewer's timezone.
 
 ## Getting set up
 

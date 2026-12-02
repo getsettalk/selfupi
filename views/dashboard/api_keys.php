@@ -3,6 +3,8 @@
 use SelfUpi\Core\Csrf;
 use SelfUpi\Core\Str;
 use SelfUpi\Core\View;
+use SelfUpi\Support\Icon;
+use SelfUpi\Support\Fmt;
 
 /** @var array<string, mixed>|null $apiKey */
 /** @var string|null $freshKey, $freshSecret, $webhookSecret */
@@ -18,7 +20,7 @@ use SelfUpi\Core\View;
         <div style="width:100%">
             <strong>New API key — copy it now, it will not be shown again.</strong>
             <div class="secret" style="margin-top:8px" id="fresh-key"><?= View::e($freshKey) ?></div>
-            <button class="btn btn-sm btn-secondary" style="margin-top:8px" type="button" data-copy="#fresh-key">Copy key</button>
+            <button class="btn btn-sm btn-secondary" style="margin-top:8px" type="button" data-copy="#fresh-key"><?= Icon::svg('copy', 14) ?> Copy key</button>
         </div>
     </div>
 <?php endif; ?>
@@ -28,14 +30,14 @@ use SelfUpi\Core\View;
         <div style="width:100%">
             <strong>New webhook secret.</strong>
             <div class="secret" style="margin-top:8px" id="fresh-secret"><?= View::e($freshSecret) ?></div>
-            <button class="btn btn-sm btn-secondary" style="margin-top:8px" type="button" data-copy="#fresh-secret">Copy secret</button>
+            <button class="btn btn-sm btn-secondary" style="margin-top:8px" type="button" data-copy="#fresh-secret"><?= Icon::svg('copy', 14) ?> Copy secret</button>
         </div>
     </div>
 <?php endif; ?>
 
 <div class="grid grid-2">
     <div class="card">
-        <div class="card-head"><h2>API key</h2></div>
+        <div class="card-head"><div><?= Icon::svg('key', 17) ?><h2>API key</h2></div></div>
         <div class="card-body">
             <?php if ($apiKey === null) : ?>
                 <p class="muted">No key yet.</p>
@@ -43,8 +45,8 @@ use SelfUpi\Core\View;
                 <dl class="kv">
                     <dt>Prefix</dt><dd class="mono"><?= View::e($apiKey['prefix']) ?>…</dd>
                     <dt>Label</dt><dd><?= View::e($apiKey['label']) ?></dd>
-                    <dt>Created</dt><dd><?= View::e($apiKey['created_at']) ?></dd>
-                    <dt>Last used</dt><dd><?= View::e($apiKey['last_used_at'] ?: 'never') ?></dd>
+                    <dt>Created</dt><dd><?= View::e(Fmt::moment($apiKey['created_at'])) ?></dd>
+                    <dt>Last used</dt><dd><?= View::e(Fmt::relative($apiKey['last_used_at'], 'never')) ?></dd>
                 </dl>
                 <p class="hint">Keys are stored hashed, so only the prefix can be shown again.</p>
             <?php endif; ?>
@@ -61,7 +63,7 @@ use SelfUpi\Core\View;
     </div>
 
     <div class="card">
-        <div class="card-head"><h2>Webhook secret</h2></div>
+        <div class="card-head"><div><?= Icon::svg('webhook', 17) ?><h2>Webhook secret</h2></div></div>
         <div class="card-body">
             <?php if ($webhookSecret === null) : ?>
                 <p class="muted">Create an API key first — the secret comes with it.</p>
@@ -71,8 +73,8 @@ use SelfUpi\Core\View;
                      data-hidden="1"
                      data-value="<?= View::e($webhookSecret) ?>"
                      data-masked="<?= View::e(Str::mask($webhookSecret, 10)) ?>"><?= View::e(Str::mask($webhookSecret, 10)) ?></div>
-                <button class="btn btn-sm btn-secondary" style="margin-top:8px" type="button" data-reveal="#secret-value">Show</button>
-                <button class="btn btn-sm btn-secondary" style="margin-top:8px" type="button" data-copy="#secret-value">Copy</button>
+                <button class="btn btn-sm btn-secondary" style="margin-top:8px" type="button" data-reveal="#secret-value"><?= Icon::svg('eye', 14) ?> Show</button>
+                <button class="btn btn-sm btn-secondary" style="margin-top:8px" type="button" data-copy="#secret-value"><?= Icon::svg('copy', 14) ?> Copy</button>
             <?php endif; ?>
         </div>
         <div class="card-foot">
@@ -86,7 +88,7 @@ use SelfUpi\Core\View;
 </div>
 
 <div class="card" style="margin-top:20px">
-    <div class="card-head"><h2>Quick start</h2><a class="btn btn-ghost btn-sm" href="/docs">Full docs</a></div>
+    <div class="card-head"><div><?= Icon::svg('book', 17) ?><h2>Quick start</h2></div><a class="btn btn-ghost btn-sm" href="/docs">Full docs <?= Icon::svg('chevron-right', 15) ?></a></div>
     <div class="card-body">
         <p class="label">1. Create an order from your server</p>
         <pre><code>curl -X POST <?= View::e($baseUrl) ?>/orders \
@@ -109,4 +111,4 @@ use SelfUpi\Core\View;
     </div>
 </div>
 
-<script src="/assets/js/app.js?v=1"></script>
+<script src="/assets/js/app.js?v=2"></script>

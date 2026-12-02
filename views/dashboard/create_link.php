@@ -1,4 +1,4 @@
-<?php use SelfUpi\Core\Csrf; use SelfUpi\Core\View; ?>
+<?php use SelfUpi\Core\Csrf; use SelfUpi\Core\View; use SelfUpi\Support\Icon; ?>
 <div class="page-head">
     <h1>New payment link</h1>
     <p class="muted">Creates an order you can share directly — no code needed.</p>
@@ -30,7 +30,7 @@
                        value="<?= View::e($old['note'] ?? '') ?>">
             </div>
 
-            <button class="btn btn-block btn-lg" type="submit">Create link</button>
+            <button class="btn btn-block btn-lg" type="submit"><?= Icon::svg('link', 17) ?> Create link</button>
         </form>
     </div>
 </div>

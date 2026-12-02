@@ -42,13 +42,13 @@ final class Auth
         Session::regenerate();
         Session::put(self::SESSION_KEY, $userId);
         Csrf::rotate();
-        self::$cachedUser = null;
+        self::flush();
     }
 
     public static function logout(): void
     {
         Session::destroy();
-        self::$cachedUser = null;
+        self::flush();
     }
 
     public static function id(): ?int
@@ -105,5 +105,6 @@ final class Auth
     public static function flush(): void
     {
         self::$cachedUser = null;
+        \SelfUpi\Support\Fmt::flush();
     }
 }
