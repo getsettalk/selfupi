@@ -1,0 +1,166 @@
+<?php
+
+declare(strict_types=1);
+
+use SelfUpi\Core\Crypto;
+use SelfUpi\Core\Str;
+use SelfUpi\Support\Money;
+use SelfUpi\Support\Signature;
+use SelfUpi\Support\Upi;
+use SelfUpi\Tests\Assert;
+use SelfUpi\Tests\Suite;
+
+Suite::group('Money');
+
+Suite::test('rupees convert to paise without float drift', function (): void {
+    Assert::same(100, Money::toPaise('1'));
+    Assert::same(149900, Money::toPaise('1499'));
+    Assert::same(1, Money::toPaise('0.01'));
+    Assert::same(1999, Money::toPaise('19.99'));
+    Assert::same(10, Money::toPaise('0.1'));
+    Assert::same(70, Money::toPaise('0.70'));
+    Assert::same(820, Money::toPaise(8.20));
+    Assert::same(10000000, Money::toPaise('100000'));
+});
+
+Suite::test('the classic 0.1 + 0.2 float problem does not reach the database', function (): void {
+    Assert::same(30, Money::toPaise('0.1') + Money::toPaise('0.2'));
+    Assert::same('0.30', Money::toRupees(30));
+});
+
+Suite::test('invalid amounts are rejected', function (): void {
+    foreach (['', 'abc', '1.999', '-5', '1,000', '1.2.3', ' 1 0 '] as $bad) {
+        Assert::throws(InvalidArgumentException::class, static fn () => Money::toPaise($bad), 'rejects ' . var_export($bad, true));
+    }
+});
+
+Suite::test('paise render back as rupee strings', function (): void {
+    Assert::same('1.00', Money::toRupees(100));
+    Assert::same('0.05', Money::toRupees(5));
+    Assert::same('1499.00', Money::toRupees(149900));
+    Assert::same(1499.0, Money::toFloat(149900));
+});
+
+Suite::test('amounts format with Indian digit grouping', function (): void {
+    Assert::same('₹1,499.00', Money::format(149900));
+    Assert::same('₹12,34,567.89', Money::format(123456789));
+    Assert::same('₹100.00', Money::format(10000));
+    Assert::same('1,00,000.00', Money::format(10000000, false));
+});
+
+Suite::group('UPI links');
+
+Suite::test('the order id travels in both tr and tn', function (): void {
+    $link = Upi::link('shop@okaxis', 'Test Shop', 149900, 'ORDABC123456789');
+
+    Assert::contains('pa=shop%40okaxis', $link);
+    Assert::contains('am=1499.00', $link);
+    Assert::contains('cu=INR', $link);
+    Assert::contains('tr=ORDABC123456789', $link);
+    Assert::contains('tn=ORDABC123456789', $link);
+    Assert::true(str_starts_with($link, 'upi://pay?'), 'uses the upi scheme');
+});
+
+Suite::test('payee names are sanitised for UPI apps', function (): void {
+    $params = Upi::params('a@b', "Ravi's  Shop™ <script>", 100, 'ORDAAAAAAAAAAAA');
+
+    Assert::same('Ravis Shop script', $params['pn']);
+    Assert::notContains('<', $params['pn']);
+    Assert::notContains("'", $params['pn']);
+
+    $empty = Upi::params('a@b', '₹₹₹', 100, 'ORDAAAAAAAAAAAA');
+    Assert::same('Merchant', $empty['pn'], 'falls back when nothing survives');
+});
+
+Suite::test('app specific deep links carry the same query', function (): void {
+    $links = Upi::appLinks('shop@okaxis', 'Shop', 100, 'ORDAAAAAAAAAAAA');
+
+    foreach (['any', 'gpay', 'phonepe', 'paytm', 'bhim'] as $key) {
+        Assert::contains('tr=ORDAAAAAAAAAAAA', $links[$key], $key . ' carries the reference');
+    }
+
+    Assert::true(str_starts_with($links['gpay'], 'tez://'), 'gpay scheme');
+    Assert::true(str_starts_with($links['phonepe'], 'phonepe://'), 'phonepe scheme');
+});
+
+Suite::test('UPI id validation accepts real handles and rejects junk', function (): void {
+    foreach (['name@okaxis', 'some.one@ybl', 'shop-1_2@paytm', '9876543210@upi'] as $good) {
+        Assert::true(Upi::isValidId($good), $good . ' should be valid');
+    }
+
+    foreach (['', 'nohandle', '@okaxis', 'name@', 'a b@okaxis', 'name@ok axis', 'name@@okaxis'] as $bad) {
+        Assert::false(Upi::isValidId($bad), var_export($bad, true) . ' should be invalid');
+    }
+});
+
+Suite::group('Webhook signatures');
+
+Suite::test('a signature verifies against the same body and secret', function (): void {
+    $body = '{"event":"payment.paid","order_id":"ORDABC123456789"}';
+    $header = Signature::sign($body, 'whsec_test');
+
+    Assert::contains('t=', $header);
+    Assert::contains(',v1=', $header);
+    Assert::true(Signature::verify($body, $header, 'whsec_test'));
+});
+
+Suite::test('a tampered body or wrong secret fails verification', function (): void {
+    $body = '{"amount":100}';
+    $header = Signature::sign($body, 'whsec_test');
+
+    Assert::false(Signature::verify('{"amount":10000}', $header, 'whsec_test'), 'tampered body');
+    Assert::false(Signature::verify($body, $header, 'whsec_other'), 'wrong secret');
+    Assert::false(Signature::verify($body, 'garbage', 'whsec_test'), 'malformed header');
+    Assert::false(Signature::verify($body, 't=abc,v1=xyz', 'whsec_test'), 'non-numeric timestamp');
+});
+
+Suite::test('replaying an old timestamp is rejected inside the tolerance window', function (): void {
+    $body = '{"x":1}';
+    $old = Signature::sign($body, 'whsec_test', time() - 4000);
+
+    Assert::false(Signature::verify($body, $old, 'whsec_test', 300), 'stale signature rejected');
+    Assert::true(Signature::verify($body, $old, 'whsec_test', 0), 'tolerance 0 disables the check');
+});
+
+Suite::test('swapping the timestamp invalidates the signature', function (): void {
+    $body = '{"x":1}';
+    $header = Signature::sign($body, 'whsec_test', 1700000000);
+    $swapped = preg_replace('/^t=\d+/', 't=' . time(), $header) ?? '';
+
+    Assert::false(Signature::verify($body, $swapped, 'whsec_test'), 'timestamp is inside the signed payload');
+});
+
+Suite::group('Crypto and identifiers');
+
+Suite::test('encryption round-trips and detects tampering', function (): void {
+    $key = 'base64:' . base64_encode(str_repeat("\x07", 32));
+    $cipher = Crypto::encrypt('paytm-merchant-key', $key);
+
+    Assert::same('paytm-merchant-key', Crypto::decrypt($cipher, $key));
+    Assert::null(Crypto::decrypt($cipher, 'base64:' . base64_encode(str_repeat("\x08", 32))), 'wrong key');
+    Assert::null(Crypto::decrypt('not base64 at all!!', $key), 'garbage input');
+
+    $raw = base64_decode(substr($cipher, 0), true);
+    $tampered = base64_encode(substr((string) $raw, 0, -1) . chr(ord(substr((string) $raw, -1)) ^ 0xFF));
+    Assert::null(Crypto::decrypt($tampered, $key), 'flipped ciphertext byte is detected by the MAC');
+});
+
+Suite::test('order ids are 15 characters and unique enough', function (): void {
+    $seen = [];
+
+    for ($i = 0; $i < 500; $i++) {
+        $id = Str::orderId();
+        Assert::same(15, strlen($id));
+        Assert::same(1, preg_match('/^ORD[A-Z0-9]{12}$/', $id), 'format of ' . $id);
+        $seen[$id] = true;
+    }
+
+    Assert::same(500, count($seen), 'no collisions in 500 draws');
+});
+
+Suite::test('masking hides everything but the prefix', function (): void {
+    $masked = Str::mask('supi_live_abcdefghijklmnop', 10);
+
+    Assert::true(str_starts_with($masked, 'supi_live_'));
+    Assert::notContains('abcdefgh', $masked);
+});

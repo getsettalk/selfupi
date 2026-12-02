@@ -1,0 +1,16 @@
+/.env
+/storage/logs/*
+/storage/db/*
+/storage/uploads/*
+/storage/cache/*
+!/storage/**/.gitkeep
+.DS_Store
+.idea/
+.vscode/
+/vendor/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+
+# Claude Code local dev config
+/.claude/

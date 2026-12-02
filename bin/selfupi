@@ -1,0 +1,358 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SelfUPI command line tool.
+ *
+ *   php bin/selfupi install            interactive first-time setup
+ *   php bin/selfupi migrate            apply pending migrations
+ *   php bin/selfupi key:generate       create an APP_KEY in .env
+ *   php bin/selfupi admin:create       add an admin account
+ *   php bin/selfupi worker [--once]    deliver webhooks, poll verifiers, expire orders
+ *   php bin/selfupi serve [port]       PHP's built-in server for local testing
+ *   php bin/selfupi doctor             check the environment
+ */
+
+if (PHP_SAPI !== 'cli') {
+    exit(1);
+}
+
+$root = dirname(__DIR__);
+
+require_once $root . '/src/Core/Autoloader.php';
+
+SelfUpi\Core\Autoloader::register($root . '/src');
+
+use SelfUpi\Core\App;
+use SelfUpi\Core\Auth;
+use SelfUpi\Core\Config;
+use SelfUpi\Core\Crypto;
+use SelfUpi\Core\Db;
+use SelfUpi\Core\Migrator;
+use SelfUpi\Core\RateLimiter;
+use SelfUpi\Models\ApiKey;
+use SelfUpi\Models\Merchant;
+use SelfUpi\Models\Order;
+use SelfUpi\Models\User;
+use SelfUpi\Services\OrderService;
+use SelfUpi\Services\WebhookService;
+
+$command = $argv[1] ?? 'help';
+$arguments = array_slice($argv, 2);
+
+function out(string $message = ''): void
+{
+    fwrite(STDOUT, $message . PHP_EOL);
+}
+
+function ok(string $message): void
+{
+    out("\033[32m✓\033[0m " . $message);
+}
+
+function warn(string $message): void
+{
+    out("\033[33m!\033[0m " . $message);
+}
+
+function fail(string $message): never
+{
+    fwrite(STDERR, "\033[31m✗\033[0m " . $message . PHP_EOL);
+
+    exit(1);
+}
+
+function ask(string $question, string $default = ''): string
+{
+    fwrite(STDOUT, $question . ($default !== '' ? " [{$default}]" : '') . ': ');
+    $answer = trim((string) fgets(STDIN));
+
+    return $answer === '' ? $default : $answer;
+}
+
+function askSecret(string $question): string
+{
+    fwrite(STDOUT, $question . ': ');
+
+    if (DIRECTORY_SEPARATOR === '/' && is_executable('/bin/stty')) {
+        shell_exec('stty -echo');
+        $answer = trim((string) fgets(STDIN));
+        shell_exec('stty echo');
+        fwrite(STDOUT, PHP_EOL);
+
+        return $answer;
+    }
+
+    return trim((string) fgets(STDIN));
+}
+
+function envPut(string $root, string $key, string $value): void
+{
+    $path = $root . '/.env';
+
+    if (!is_file($path)) {
+        $example = $root . '/.env.example';
+        copy(is_file($example) ? $example : '/dev/null', $path);
+    }
+
+    $contents = (string) file_get_contents($path);
+    $line = $key . '=' . (preg_match('/^[A-Za-z0-9_.\/:-]*$/', $value) === 1 ? $value : '"' . addcslashes($value, '"\\') . '"');
+
+    if (preg_match('/^' . preg_quote($key, '/') . '=.*$/m', $contents) === 1) {
+        $contents = (string) preg_replace('/^' . preg_quote($key, '/') . '=.*$/m', $line, $contents);
+    } else {
+        $contents = rtrim($contents) . PHP_EOL . $line . PHP_EOL;
+    }
+
+    file_put_contents($path, $contents);
+    @chmod($path, 0600);
+}
+
+switch ($command) {
+    // ------------------------------------------------------------- install
+    case 'install':
+        out('SelfUPI installer');
+        out('─────────────────');
+
+        if (!is_file($root . '/.env')) {
+            copy($root . '/.env.example', $root . '/.env');
+            ok('Created .env from .env.example');
+        }
+
+        App::boot($root);
+
+        if (Config::string('app.key') === '') {
+            envPut($root, 'APP_KEY', Crypto::generateKey());
+            ok('Generated APP_KEY');
+        } else {
+            warn('APP_KEY already set, keeping it');
+        }
+
+        $url = ask('Public URL of this install', Config::string('app.url', 'http://localhost:8000'));
+        envPut($root, 'APP_URL', rtrim($url, '/'));
+
+        $driver = ask('Database driver (sqlite/mysql)', Config::string('db.driver', 'sqlite'));
+
+        if (!in_array($driver, ['sqlite', 'mysql'], true)) {
+            fail('Driver must be sqlite or mysql.');
+        }
+
+        envPut($root, 'DB_DRIVER', $driver);
+
+        if ($driver === 'mysql') {
+            envPut($root, 'DB_HOST', ask('MySQL host', '127.0.0.1'));
+            envPut($root, 'DB_PORT', ask('MySQL port', '3306'));
+            envPut($root, 'DB_DATABASE', ask('Database name', 'selfupi'));
+            envPut($root, 'DB_USERNAME', ask('Database user', 'root'));
+            envPut($root, 'DB_PASSWORD', askSecret('Database password'));
+        }
+
+        // Re-boot so the new .env is in effect.
+        App::reset();
+        Db::disconnect();
+        App::boot($root);
+
+        foreach (['/storage/logs', '/storage/db', '/storage/uploads', '/storage/cache'] as $directory) {
+            if (!is_dir($root . $directory)) {
+                mkdir($root . $directory, 0775, true);
+            }
+        }
+
+        ok('Storage directories ready');
+
+        $migrator = new Migrator($root . '/database/migrations');
+        $ran = $migrator->run(static fn (string $name) => out('   applied ' . $name));
+        ok(count($ran) . ' migration(s) applied');
+
+        if (User::count() === 0) {
+            out('');
+            out('Create the first account (it becomes the server admin).');
+
+            $name = ask('Your name', 'Admin');
+            $business = ask('Business name', 'My Business');
+            $email = ask('Email');
+            $password = askSecret('Password (min 10 chars)');
+
+            if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                fail('That email is not valid.');
+            }
+
+            if (strlen($password) < 10) {
+                fail('Password must be at least 10 characters.');
+            }
+
+            $userId = Db::transaction(static function () use ($email, $password, $name, $business): int {
+                $userId = User::create($email, Auth::hash($password), $name, 'admin');
+                $merchantId = Merchant::create($userId, $business);
+                ApiKey::issue($merchantId, 'Default key');
+
+                return $userId;
+            });
+
+            ok('Admin account created (#' . $userId . ')');
+        } else {
+            warn('Users already exist, skipping account creation');
+        }
+
+        out('');
+        ok('Installed. Start a local server with:  php bin/selfupi serve');
+        out('   Then open ' . Config::string('app.url') . ' and sign in.');
+        break;
+
+    // ------------------------------------------------------------- migrate
+    case 'migrate':
+        App::boot($root);
+        $migrator = new Migrator($root . '/database/migrations');
+        $ran = $migrator->run(static fn (string $name) => out('   applied ' . $name));
+        ok($ran === [] ? 'Nothing to migrate.' : count($ran) . ' migration(s) applied.');
+        break;
+
+    // -------------------------------------------------------- key:generate
+    case 'key:generate':
+        App::boot($root);
+        envPut($root, 'APP_KEY', Crypto::generateKey());
+        ok('APP_KEY written to .env');
+        warn('Secrets encrypted with the old key (Paytm keys, webhook secrets) can no longer be read.');
+        break;
+
+    // -------------------------------------------------------- admin:create
+    case 'admin:create':
+        App::boot($root);
+
+        $name = ask('Name', 'Admin');
+        $business = ask('Business name', 'Admin Business');
+        $email = ask('Email');
+        $password = askSecret('Password (min 10 chars)');
+
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($password) < 10) {
+            fail('Email must be valid and the password at least 10 characters.');
+        }
+
+        if (User::emailExists($email)) {
+            fail('That email already has an account.');
+        }
+
+        $userId = Db::transaction(static function () use ($email, $password, $name, $business): int {
+            $userId = User::create($email, Auth::hash($password), $name, 'admin');
+            $merchantId = Merchant::create($userId, $business);
+            ApiKey::issue($merchantId, 'Default key');
+
+            return $userId;
+        });
+
+        ok('Admin created (#' . $userId . ')');
+        break;
+
+    // -------------------------------------------------------------- worker
+    case 'worker':
+        App::boot($root);
+
+        $once = in_array('--once', $arguments, true);
+        $sleep = 5;
+
+        do {
+            $expired = Order::expireOverdue();
+
+            $checked = 0;
+            foreach (Order::pendingNeedingCheck(50) as $order) {
+                if (\SelfUpi\Verifiers\VerifierRegistry::get((string) $order['verifier'])->supportsAutomaticCheck()) {
+                    OrderService::refresh($order);
+                    $checked++;
+                }
+            }
+
+            [$delivered, $failed] = WebhookService::processQueue(25);
+            RateLimiter::prune();
+
+            if ($expired + $checked + $delivered + $failed > 0) {
+                out(sprintf(
+                    '[%s] expired=%d checked=%d webhooks_ok=%d webhooks_failed=%d',
+                    gmdate('H:i:s'),
+                    $expired,
+                    $checked,
+                    $delivered,
+                    $failed
+                ));
+            }
+
+            if (!$once) {
+                sleep($sleep);
+            }
+        } while (!$once);
+
+        if ($once) {
+            ok('Worker pass complete.');
+        }
+        break;
+
+    // --------------------------------------------------------------- serve
+    case 'serve':
+        $port = (int) ($arguments[0] ?? 8000);
+        out('SelfUPI on http://localhost:' . $port . '  (Ctrl+C to stop)');
+        passthru(sprintf('%s -S localhost:%d -t %s', escapeshellarg(PHP_BINARY), $port, escapeshellarg($root . '/public')));
+        break;
+
+    // -------------------------------------------------------------- doctor
+    case 'doctor':
+        App::boot($root);
+
+        out('SelfUPI environment check');
+        out('─────────────────────────');
+
+        version_compare(PHP_VERSION, '8.1.0', '>=')
+            ? ok('PHP ' . PHP_VERSION)
+            : warn('PHP ' . PHP_VERSION . ' — 8.1 or newer is required');
+
+        foreach (['pdo', 'openssl', 'mbstring', 'json'] as $extension) {
+            extension_loaded($extension) ? ok('ext-' . $extension) : fail('Missing required extension: ' . $extension);
+        }
+
+        foreach (['gd' => 'PNG QR codes', 'curl' => 'faster webhook delivery'] as $extension => $why) {
+            extension_loaded($extension) ? ok('ext-' . $extension) : warn('ext-' . $extension . ' missing — ' . $why);
+        }
+
+        Config::string('app.key') !== '' ? ok('APP_KEY set') : warn('APP_KEY missing — run: php bin/selfupi install');
+
+        foreach (['/storage', '/storage/logs', '/storage/db', '/storage/uploads', '/storage/cache'] as $directory) {
+            is_writable($root . $directory)
+                ? ok('writable ' . $directory)
+                : warn('NOT writable ' . $directory);
+        }
+
+        try {
+            Db::scalar('SELECT 1');
+            ok('Database reachable (' . Db::driver() . ')');
+
+            $pending = (new Migrator($root . '/database/migrations'))->pending();
+            $pending === [] ? ok('Migrations up to date') : warn(count($pending) . ' migration(s) pending');
+
+            out('   users: ' . User::count() . ', merchants: ' . Merchant::count());
+        } catch (Throwable $e) {
+            warn('Database error: ' . $e->getMessage());
+        }
+        break;
+
+    // ---------------------------------------------------------------- test
+    case 'test':
+        passthru(sprintf('%s %s', escapeshellarg(PHP_BINARY), escapeshellarg($root . '/tests/run.php')), $exitCode);
+        exit($exitCode);
+
+        // no break
+
+    default:
+        out('SelfUPI — self-hosted UPI payment gateway');
+        out('');
+        out('Usage: php bin/selfupi <command>');
+        out('');
+        out('  install          first-time setup (key, database, admin account)');
+        out('  migrate          apply pending migrations');
+        out('  key:generate     write a fresh APP_KEY');
+        out('  admin:create     add another admin account');
+        out('  worker [--once]  deliver webhooks, poll verifiers, expire old orders');
+        out('  serve [port]     run PHP\'s built-in server (development only)');
+        out('  doctor           check PHP version, extensions, permissions, database');
+        out('  test             run the test suite');
+        break;
+}

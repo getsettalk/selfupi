@@ -1,0 +1,70 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.1', '8.2', '8.3', '8.4']
+
+    name: PHP ${{ matrix.php }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo, pdo_sqlite, sqlite3, mbstring, openssl, gd, curl
+          coverage: none
+
+      - name: Lint every PHP file
+        run: |
+          find src bin config database public tests views examples -name '*.php' -print0 \
+            | xargs -0 -n1 -P4 php -l > /dev/null
+
+      - name: Run the test suite
+        run: php tests/run.php
+
+  mysql:
+    runs-on: ubuntu-latest
+    name: MySQL migrations
+
+    services:
+      mysql:
+        image: mysql:8
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: selfupi
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -proot"
+          --health-interval=10s --health-timeout=5s --health-retries=5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo, pdo_mysql, mbstring, openssl, gd
+          coverage: none
+
+      - name: Migrate against MySQL
+        run: |
+          cp .env.example .env
+          php -r '$e=file_get_contents(".env");
+            $e=str_replace("APP_KEY=","APP_KEY=base64:".base64_encode(random_bytes(32)),$e);
+            $e=str_replace("DB_DRIVER=sqlite","DB_DRIVER=mysql",$e);
+            $e=str_replace("DB_PASSWORD=","DB_PASSWORD=root",$e);
+            file_put_contents(".env",$e);'
+          php bin/selfupi migrate
+          php bin/selfupi doctor

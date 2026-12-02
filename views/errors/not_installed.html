@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>SelfUPI — not installed yet</title>
+    <style>
+        :root { color-scheme: light dark; }
+        body { font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+               margin: 0; display: grid; place-items: center; min-height: 100vh;
+               background: #f6f7fb; color: #121726; padding: 24px; }
+        .box { max-width: 560px; background: #fff; border: 1px solid #e3e7f0; border-radius: 18px; padding: 28px; }
+        h1 { margin: 0 0 8px; font-size: 1.4rem; }
+        pre { background: #f1f3f9; border: 1px solid #e3e7f0; border-radius: 10px; padding: 12px 14px; overflow-x: auto; }
+        code { font-family: ui-monospace, Menlo, Consolas, monospace; }
+        @media (prefers-color-scheme: dark) {
+            body { background: #0c111d; color: #e8ecf6; }
+            .box { background: #141d2e; border-color: #243049; }
+            pre { background: #1b2436; border-color: #243049; }
+        }
+    </style>
+</head>
+<body>
+<div class="box">
+    <h1>SelfUPI is not installed yet</h1>
+    <p>No <code>APP_KEY</code> was found. Finish the one-time setup from a terminal:</p>
+    <pre><code>cp .env.example .env
+php bin/selfupi install</code></pre>
+    <p>That generates an encryption key, creates the database tables and sets up your first admin account.</p>
+</div>
+</body>
+</html>
