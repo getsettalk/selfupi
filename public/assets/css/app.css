@@ -127,6 +127,11 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 
+/* The browser's own `[hidden] { display: none }` loses to any author rule that
+   sets `display` — `.btn { display: inline-flex }`, for one. Without this,
+   setting the `hidden` attribute from JavaScript silently does nothing. */
+[hidden] { display: none !important; }
+
 html { -webkit-text-size-adjust: 100%; }
 
 body {

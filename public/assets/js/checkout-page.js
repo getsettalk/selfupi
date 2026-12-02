@@ -63,7 +63,9 @@
       finished = true;
       show('paid');
       stopPolling();
-      notifyParent('selfupi:paid');
+      // Let the buyer actually see the confirmation before the merchant's
+      // page closes the popup out from under them.
+      setTimeout(function () { notifyParent('selfupi:paid'); }, 1400);
       return;
     }
 
@@ -178,12 +180,23 @@
   });
 
   /* The generic upi:// intent only resolves on a phone, so it is revealed
-     there rather than shown as a dead link on desktop. */
+     there rather than left as a dead link on a desktop.
+
+     `pointer: coarse` is the right signal: `ontouchstart` is also true on
+     touch-capable laptops and in headless browsers. Re-checked on resize so
+     rotating a phone, or dragging a window, keeps it honest. */
   var openAny = document.getElementById('open-any-upi');
+
   if (openAny) {
-    var looksMobile = ('ontouchstart' in window || navigator.maxTouchPoints > 0)
-      && window.matchMedia('(max-width: 820px)').matches;
-    openAny.hidden = !looksMobile;
+    var coarse = window.matchMedia('(pointer: coarse)');
+    var narrow = window.matchMedia('(max-width: 820px)');
+
+    var syncOpenAny = function () {
+      openAny.hidden = !(coarse.matches && narrow.matches);
+    };
+
+    syncOpenAny();
+    window.addEventListener('resize', syncOpenAny);
   }
 
   var cancelButton = document.getElementById('cancel-button');

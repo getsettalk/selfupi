@@ -10,7 +10,7 @@ use SelfUpi\Core\View;
 <title><?= View::e(isset($title) ? $title . ' · ' . $appName : $appName) ?></title>
 <meta name="description" content="Self-hosted UPI payment gateway. Dynamic QR per order, automatic verification and signed webhooks — money goes straight to your own UPI account.">
 <meta name="color-scheme" content="light dark">
-<link rel="stylesheet" href="/assets/css/app.css?v=2">
+<link rel="stylesheet" href="/assets/css/app.css?v=3">
 <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
 <script>
   (function () {

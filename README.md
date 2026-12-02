@@ -18,6 +18,29 @@ php bin/selfupi serve
 
 ---
 
+## See it work
+
+A real payment, start to finish — merchant page, popup checkout, reference,
+confirmation. Nothing is sped up or edited.
+
+<p align="center">
+  <img src="docs/screenshots/demo-checkout.gif" alt="A buyer clicks Pay with UPI on a shop page; a popup opens with a QR code; they enter the UPI reference; the popup confirms the payment and the shop page says the order is on its way" width="880">
+</p>
+
+The buyer pays in their own UPI app and types the reference it gives them. The
+merchant then approves it — one click, and the order is paid, the figures move
+and the webhook is queued:
+
+<p align="center">
+  <img src="docs/screenshots/demo-approve.gif" alt="The merchant dashboard shows a reference waiting for review; clicking Approve confirms the payment, the counters update and the order flips to paid" width="880">
+</p>
+
+<sub>That is the <code>manual</code> driver, which needs no bank integration. With the
+<code>paytm</code> driver the approval step disappears: SelfUPI asks Paytm and confirms
+the order on its own.</sub>
+
+---
+
 ## What it looks like
 
 <p align="center">
@@ -72,8 +95,9 @@ its own API reference at `/docs`.
   <img src="docs/screenshots/docs.webp" alt="The built-in API documentation page served at /docs" width="820">
 </p>
 
-<sub>Screenshots are from a fresh install with sample data
-(<code>php bin/selfupi demo:seed</code>). Nothing in them is a real account.</sub>
+<sub>Everything above is a fresh install with sample data
+(<code>php bin/selfupi demo:seed</code>) — no real accounts, no edited frames. The
+scripts that record them live in <a href="tools/media">tools/media</a>.</sub>
 
 ---
 
@@ -288,6 +312,7 @@ views/           plain PHP templates
 database/        portable SQL migrations
 tests/           zero-dependency test suite
 examples/        drop-in merchant integration
+tools/media/     scripts that regenerate the README screenshots and GIFs
 ```
 
 ## Licence

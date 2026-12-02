@@ -14,7 +14,7 @@
     RewriteEngine On
 
     # Never serve application code, data, or repository metadata.
-    RewriteRule ^(src|views|config|database|storage|tests|bin|docs|examples|node_modules)(/.*)?$ - [F,L]
+    RewriteRule ^(src|views|config|database|storage|tests|bin|docs|examples|tools|node_modules)(/.*)?$ - [F,L]
     RewriteRule ^\.(git|github|claude|idea|vscode)(/.*)?$ - [F,L]
 
     # Everything else goes through the front controller in public/.

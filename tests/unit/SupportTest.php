@@ -343,7 +343,7 @@ Suite::test('development flags are flagged, not hidden', function (): void {
 Suite::test('every shipped .htaccess denies what it should', function (): void {
     $root = dirname(__DIR__, 2);
 
-    foreach (['src', 'views', 'config', 'database', 'tests', 'bin', 'storage'] as $directory) {
+    foreach (['src', 'views', 'config', 'database', 'tests', 'bin', 'storage', 'tools'] as $directory) {
         $file = $root . '/' . $directory . '/.htaccess';
 
         Assert::true(is_file($file), $directory . '/.htaccess exists');
@@ -352,10 +352,38 @@ Suite::test('every shipped .htaccess denies what it should', function (): void {
 
     $rootRules = (string) file_get_contents($root . '/.htaccess');
 
-    foreach (['src', 'storage', 'config', 'database', 'bin', 'examples', 'tests'] as $directory) {
+    foreach (['src', 'storage', 'config', 'database', 'bin', 'examples', 'tests', 'tools'] as $directory) {
         Assert::contains($directory, $rootRules, 'root .htaccess mentions ' . $directory);
     }
 
     Assert::contains('public/$1', $rootRules, 'root .htaccess forwards into public/');
     Assert::contains('\.env', $rootRules, 'root .htaccess denies .env');
+});
+
+Suite::group('Stylesheet contract');
+
+Suite::test('the hidden attribute actually hides, whatever the class sets', function (): void {
+    $css = (string) file_get_contents(dirname(__DIR__, 2) . '/public/assets/css/app.css');
+
+    // Without this rule, `element.hidden = true` is silently ignored on
+    // anything the stylesheet gives a display value to — buttons, for one.
+    Assert::same(
+        1,
+        preg_match('/\[hidden\]\s*\{[^}]*display:\s*none\s*!important/i', $css),
+        'app.css must force [hidden] { display: none !important }'
+    );
+});
+
+Suite::test('views that toggle visibility use the hidden attribute, not a class', function (): void {
+    $root = dirname(__DIR__, 2);
+    $checkout = (string) file_get_contents($root . '/views/pay/checkout.php');
+
+    foreach (['view-pending', 'view-submitted', 'view-paid', 'view-expired', 'open-any-upi'] as $id) {
+        Assert::contains('id="' . $id . '"', $checkout, $id . ' exists for the checkout script to drive');
+    }
+
+    $js = (string) file_get_contents($root . '/public/assets/js/checkout-page.js');
+
+    Assert::contains('pointer: coarse', $js, 'the phone-only control is gated on a touch pointer');
+    Assert::notContains("'ontouchstart' in window", $js, 'ontouchstart is true on touch laptops too');
 });

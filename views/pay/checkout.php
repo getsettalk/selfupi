@@ -124,4 +124,4 @@ $apps = [
     </div>
 </div>
 
-<script src="/assets/js/checkout-page.js?v=2"></script>
+<script src="/assets/js/checkout-page.js?v=4"></script>
